@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
-import { quickJoinGameInDB, getGamesFromDB } from '../../services/firebaseService';
+import { quickJoinGameInDB } from '../../services/firebaseService';
 
 const SPORTS: Array<{ name: string; icon: keyof typeof Ionicons.glyphMap }> = [
   { name: 'Football', icon: 'football' },
@@ -25,11 +25,7 @@ export default function QuickPlayScreen({ navigation }: any) {
     setMatching(true);
     setError(null);
     try {
-      const uid = user?.uid || 'mock-uid';
-      const { gameId } = await quickJoinGameInDB(uid, sport);
-      const games = await getGamesFromDB();
-      const matched = games.find(g => g.id === gameId);
-      navigation.replace('GameDetails', { game: matched || { id: gameId, sport, players: [uid], maxPlayers: 10, level: 'Intermediate' } });
+      navigation.replace('GameDetails', { game: await quickJoinGameInDB(user!.uid, sport) });
     } catch (e: any) {
       setError(e.message || `No open ${sport} matches right now.`);
     } finally {
@@ -49,7 +45,7 @@ export default function QuickPlayScreen({ navigation }: any) {
 
       <View style={styles.content}>
         <Ionicons name="flash" size={40} color={colors.secondary} style={{ alignSelf: 'center', marginBottom: 10 }} />
-        <Text style={styles.subtitle}>Pick a sport and we'll instantly match you into an open match nearby.</Text>
+        <Text style={styles.subtitle}>Pick a sport and we'll add you to the next open match.</Text>
 
         <Text style={styles.sectionTitle}>SPORT</Text>
         <View style={styles.sportGrid}>

@@ -7,6 +7,9 @@ interface GlassCardProps {
   style?: ViewStyle;
 }
 
+// These lay out the children, so they belong on the inner view that holds them.
+const CONTENT_PROPS = ['flexDirection', 'alignItems', 'justifyContent', 'flexWrap', 'gap'];
+
 const PADDING_PROPS = new Set([
   'padding', 'paddingHorizontal', 'paddingVertical',
   'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight',
@@ -23,6 +26,8 @@ export default function GlassCard({ children, style }: GlassCardProps) {
       if (PADDING_PROPS.has(key)) {
         (innerPadding as any)[key] = value;
         hasPadding = true;
+      } else if (CONTENT_PROPS.includes(key)) {
+        (innerPadding as any)[key] = value;
       } else {
         (containerStyle as any)[key] = value;
       }
@@ -34,7 +39,7 @@ export default function GlassCard({ children, style }: GlassCardProps) {
       <BlurView
         intensity={50}
         tint="dark"
-        style={[styles.blur, hasPadding ? innerPadding : styles.defaultPadding]}
+        style={[styles.blur, !hasPadding && styles.defaultPadding, innerPadding]}
       >
         {children}
       </BlurView>

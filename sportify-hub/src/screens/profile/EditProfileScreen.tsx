@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, TextInput, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { Alert } from '../../utils/alert';
 import GlassCard from '../../components/ui/GlassCard';
+import Avatar from '../../components/ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
 
 export default function EditProfileScreen({ navigation }: any) {
@@ -23,6 +25,8 @@ export default function EditProfileScreen({ navigation }: any) {
       Alert.alert('Saved', 'Your profile has been updated.', [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
+    } catch (e: any) {
+      Alert.alert('Could Not Save', e.message || 'Please try again.');
     } finally {
       setSaving(false);
     }
@@ -41,8 +45,8 @@ export default function EditProfileScreen({ navigation }: any) {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.avatarSection}>
-            <Image source={{ uri: avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400' }} style={styles.avatar} />
-            <Text style={styles.avatarHint}>Paste an image URL below to change your photo</Text>
+            <Avatar uri={avatar} name={name} style={styles.avatar} />
+            <Text style={styles.avatarHint}>Paste a link to a photo below, or leave it empty</Text>
           </View>
 
           <GlassCard style={styles.card}>
@@ -62,7 +66,7 @@ export default function EditProfileScreen({ navigation }: any) {
               editable={false}
             />
 
-            <Text style={styles.label}>Avatar URL</Text>
+            <Text style={styles.label}>Photo link (optional)</Text>
             <TextInput
               style={styles.input}
               value={avatar}

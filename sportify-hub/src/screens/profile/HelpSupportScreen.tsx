@@ -4,12 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import GlassCard from '../../components/ui/GlassCard';
+import { APP_VERSION, SUPPORT_EMAIL } from '../../config/appInfo';
 
 const FAQS = [
   { q: 'How do I join a match?', a: 'Go to the Play tab, pick any open game, and tap "Join Now". You\'ll be added instantly if slots are available.' },
   { q: 'How do I book a venue?', a: 'Open a venue from Explore or Home, then tap "Book Slot" to choose a date and time.' },
-  { q: 'Can I cancel a booking?', a: 'Open the booking from My Activity to view its details. Cancellation support is coming soon.' },
-  { q: 'How does Quick Play work?', a: 'Quick Play instantly matches you into an open game near you for the sport you pick, so you don\'t have to browse manually.' },
+  { q: 'Can I cancel a booking?', a: 'Yes. Open the booking from the Activity tab and tap "Cancel Booking".' },
+  { q: 'How does Quick Play work?', a: 'Pick a sport and Quick Play adds you to the next open match, so you don\'t have to browse.' },
+  { q: 'Why is my booking Pending?', a: 'Places found on the map are not registered with us, so contact the venue yourself to confirm the slot.' },
+  { q: 'How do I host a match?', a: 'Open the Play tab and tap Host, then choose the sport, venue and time.' },
 ];
 
 export default function HelpSupportScreen({ navigation }: any) {
@@ -44,20 +47,18 @@ export default function HelpSupportScreen({ navigation }: any) {
           ))}
         </GlassCard>
 
-        <Text style={styles.sectionTitle}>CONTACT US</Text>
-        <GlassCard style={styles.card}>
-          <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL('mailto:support@sportifyhub.app')}>
-            <Ionicons name="mail-outline" size={20} color={colors.secondary} />
-            <Text style={styles.contactText}>support@sportifyhub.app</Text>
-          </TouchableOpacity>
-          <View style={styles.faqBorder} />
-          <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL('tel:+911234567890')}>
-            <Ionicons name="call-outline" size={20} color={colors.secondary} />
-            <Text style={styles.contactText}>+91 12345 67890</Text>
-          </TouchableOpacity>
-        </GlassCard>
-
-        <Text style={styles.versionText}>Sportify Hub · v1.0.0</Text>
+        {SUPPORT_EMAIL !== '' && (
+          <>
+            <Text style={styles.sectionTitle}>CONTACT US</Text>
+            <GlassCard style={styles.card}>
+              <TouchableOpacity style={styles.contactRow} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>
+                <Ionicons name="mail-outline" size={20} color={colors.secondary} />
+                <Text style={styles.contactText}>{SUPPORT_EMAIL}</Text>
+              </TouchableOpacity>
+            </GlassCard>
+          </>
+        )}
+        <Text style={styles.versionText}>Sportify Hub · v{APP_VERSION}</Text>
       </ScrollView>
     </SafeAreaView>
   );

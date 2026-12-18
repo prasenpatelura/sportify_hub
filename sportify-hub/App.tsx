@@ -14,9 +14,8 @@ import BookingDetailsScreen from './src/screens/activity/BookingDetailsScreen';
 import GameDetailsScreen from './src/screens/play/GameDetailsScreen';
 import QuickPlayScreen from './src/screens/home/QuickPlayScreen';
 import EditProfileScreen from './src/screens/profile/EditProfileScreen';
-import MyTournamentsScreen from './src/screens/profile/MyTournamentsScreen';
-import PaymentsScreen from './src/screens/profile/PaymentsScreen';
-import NotificationsScreen from './src/screens/profile/NotificationsScreen';
+import HostGameScreen from './src/screens/play/HostGameScreen';
+import PrivacyPolicyScreen from './src/screens/profile/PrivacyPolicyScreen';
 import PrivacySecurityScreen from './src/screens/profile/PrivacySecurityScreen';
 import HelpSupportScreen from './src/screens/profile/HelpSupportScreen';
 
@@ -36,7 +35,10 @@ function AppNavigator() {
   return (
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
       {!user ? (
-        <Stack.Screen name="Login" component={LoginScreen} />
+        <>
+          <Stack.Screen name="Login" component={LoginScreen} />
+          <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+        </>
       ) : (
         <>
           <Stack.Screen name="MainApp" component={MainTabNavigator} />
@@ -46,11 +48,10 @@ function AppNavigator() {
           <Stack.Screen name="GameDetails" component={GameDetailsScreen} />
           <Stack.Screen name="QuickPlay" component={QuickPlayScreen} options={{ animation: 'slide_from_right' }} />
           <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-          <Stack.Screen name="MyTournaments" component={MyTournamentsScreen} />
-          <Stack.Screen name="Payments" component={PaymentsScreen} />
-          <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          <Stack.Screen name="HostGame" component={HostGameScreen} />
           <Stack.Screen name="PrivacySecurity" component={PrivacySecurityScreen} />
           <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
+          <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
         </>
       )}
     </Stack.Navigator>

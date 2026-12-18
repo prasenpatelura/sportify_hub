@@ -1,16 +1,16 @@
 import React, { useRef, useEffect } from 'react';
 import {
-  View, Text, StyleSheet, Image, TouchableOpacity,
-  ScrollView, Alert, Animated,
+  View, Text, StyleSheet, TouchableOpacity,
+  ScrollView, Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { Alert } from '../../utils/alert';
 import GlassCard from '../../components/ui/GlassCard';
+import Avatar from '../../components/ui/Avatar';
 import { useAuth } from '../../context/AuthContext';
-
-const DEFAULT_AVATAR = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400';
 
 export default function ProfileScreen({ navigation }: any) {
   const { userProfile, logout } = useAuth();
@@ -31,9 +31,6 @@ export default function ProfileScreen({ navigation }: any) {
 
   const menuItems = [
     { icon: 'person-outline', label: 'Edit Profile', color: colors.secondary, onPress: () => navigation.navigate('EditProfile') },
-    { icon: 'trophy-outline', label: 'My Tournaments', color: '#f59e0b', onPress: () => navigation.navigate('MyTournaments') },
-    { icon: 'wallet-outline', label: 'Payments & Subscriptions', color: '#10b981', onPress: () => navigation.navigate('Payments') },
-    { icon: 'notifications-outline', label: 'Notifications', color: colors.primary, onPress: () => navigation.navigate('Notifications') },
     { icon: 'shield-checkmark-outline', label: 'Privacy & Security', color: '#8b5cf6', onPress: () => navigation.navigate('PrivacySecurity') },
     { icon: 'help-circle-outline', label: 'Help & Support', color: colors.textMuted, onPress: () => navigation.navigate('HelpSupport') },
   ];
@@ -55,8 +52,8 @@ export default function ProfileScreen({ navigation }: any) {
           <View style={styles.avatarSection}>
             <View style={styles.avatarWrapper}>
               <LinearGradient colors={[colors.primary, '#8b5cf6', colors.secondary]} style={styles.avatarGlow} />
-              <Image source={{ uri: userProfile?.avatar || DEFAULT_AVATAR }} style={styles.avatar} />
-              <TouchableOpacity style={styles.cameraBtn}>
+              <Avatar uri={userProfile?.avatar} name={userProfile?.name} style={styles.avatar} />
+              <TouchableOpacity style={styles.cameraBtn} onPress={() => navigation.navigate('EditProfile')} accessibilityLabel="Change photo">
                 <Ionicons name="camera" size={14} color="#fff" />
               </TouchableOpacity>
             </View>

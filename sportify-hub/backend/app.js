@@ -6,6 +6,7 @@ require('./config/firebase'); // initializes the Firebase Admin app / Firestore 
 
 const app = express();
 
+app.set('trust proxy', 1); // real client IP behind Vercel, for rate limiting
 app.use(cors());
 app.use(express.json());
 

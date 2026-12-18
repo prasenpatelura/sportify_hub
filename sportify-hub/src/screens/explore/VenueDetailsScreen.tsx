@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { getVenueDetailsFromDB } from '../../services/firebaseService';
@@ -8,12 +8,13 @@ import GlassCard from '../../components/ui/GlassCard';
 import { LinearGradient } from 'expo-linear-gradient';
 
 export default function VenueDetailsScreen({ route, navigation }: any) {
-  const { venueId } = route.params;
-  const [venue, setVenue] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const { venueId, venue: externalVenue } = route.params;
+  const [venue, setVenue] = useState<any>(externalVenue ?? null);
+  const [loading, setLoading] = useState(!externalVenue);
   const [error, setError] = useState(false);
 
   useEffect(() => {
+    if (externalVenue) return;
     const fetchDetails = async () => {
       try {
         const data = await getVenueDetailsFromDB(venueId);
@@ -52,7 +53,13 @@ export default function VenueDetailsScreen({ route, navigation }: any) {
     <View style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.imageContainer}>
-          <Image source={{ uri: venue.image }} style={styles.image} />
+          {venue.image ? (
+            <Image source={{ uri: venue.image }} style={styles.image} />
+          ) : (
+            <View style={[styles.image, styles.center]}>
+              <Ionicons name="game-controller-outline" size={72} color={colors.textMuted} />
+            </View>
+          )}
           <LinearGradient colors={['rgba(0,0,0,0.6)', 'transparent']} style={styles.topGradient} />
           <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
             <Ionicons name="chevron-back" size={24} color="#fff" />
@@ -62,10 +69,12 @@ export default function VenueDetailsScreen({ route, navigation }: any) {
         <View style={styles.content}>
           <View style={styles.headerRow}>
             <Text style={styles.name}>{venue.name}</Text>
-            <View style={styles.ratingBox}>
-              <Ionicons name="star" size={16} color="#FFD700" />
-              <Text style={styles.ratingText}>{venue.rating}</Text>
-            </View>
+            {venue.rating != null && (
+              <View style={styles.ratingBox}>
+                <Ionicons name="star" size={16} color="#FFD700" />
+                <Text style={styles.ratingText}>{venue.rating}</Text>
+              </View>
+            )}
           </View>
 
           <Text style={styles.location}>
@@ -75,12 +84,26 @@ export default function VenueDetailsScreen({ route, navigation }: any) {
           <View style={styles.divider} />
 
           <Text style={styles.sectionTitle}>About Venue</Text>
+          {externalVenue ? (
           <Text style={styles.description}>
-            Experience top-tier sports facilities at {venue.name}. Fully equipped with modern amenities, 
-            professional lighting, and premium turf quality. Perfect for both casual matches and competitive tournaments.
+            {[venue.category, venue.distanceKm != null && `${venue.distanceKm} km away`].filter(Boolean).join(' · ')}
+            {'\n'}Listed from {venue.source === 'google' ? 'Google Maps' : 'OpenStreetMap'}. This venue has not
+            confirmed its timings or prices with us, so check with them before you go.
           </Text>
+          ) : (
+          <Text style={styles.description}>
+            {venue.sports?.length ? `Play ${venue.sports.join(', ')} at ${venue.name}. ` : ''}Choose a date and time to book your slot.
+          </Text>
+          )}
 
-          <Text style={styles.sectionTitle}>Sports Available</Text>
+          {venue.mapsUrl && (
+            <TouchableOpacity onPress={() => Linking.openURL(venue.mapsUrl).catch(console.error)} style={styles.mapsLink}>
+              <Ionicons name="navigate-outline" size={16} color={colors.secondary} />
+              <Text style={styles.mapsLinkText}>Open in Google Maps</Text>
+            </TouchableOpacity>
+          )}
+
+          {venue.sports?.length > 0 && <Text style={styles.sectionTitle}>Sports Available</Text>}
           <View style={styles.sportsContainer}>
             {venue.sports?.map((sport: string) => (
               <View key={sport} style={styles.sportBadge}>
@@ -92,11 +115,11 @@ export default function VenueDetailsScreen({ route, navigation }: any) {
           <GlassCard style={styles.priceCard}>
             <View>
               <Text style={styles.priceLabel}>Price per Hour</Text>
-              <Text style={styles.priceValue}>₹{venue.price}</Text>
+              <Text style={styles.priceValue}>{venue.price != null ? `₹${venue.price}` : 'Ask venue'}</Text>
             </View>
             <TouchableOpacity 
               style={styles.bookButton} 
-              onPress={() => navigation.navigate('BookingUI', { venueId: venue.id, venueName: venue.name })}
+              onPress={() => navigation.navigate('BookingUI', { venueId: venue.id, venueName: venue.name, venue: externalVenue })}
             >
               <Text style={styles.bookButtonText}>Book Now</Text>
             </TouchableOpacity>
@@ -125,6 +148,8 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.surfaceLight, marginVertical: 20 },
   sectionTitle: { fontSize: 20, fontWeight: 'bold', color: colors.text, marginBottom: 10, marginTop: 10 },
   description: { fontSize: 15, color: colors.textMuted, lineHeight: 22, marginBottom: 20 },
+  mapsLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 20 },
+  mapsLinkText: { color: colors.secondary, fontWeight: '700' },
   sportsContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 30 },
   sportBadge: { backgroundColor: colors.primary, paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20 },
   sportText: { color: '#fff', fontSize: 14, fontWeight: '600' },

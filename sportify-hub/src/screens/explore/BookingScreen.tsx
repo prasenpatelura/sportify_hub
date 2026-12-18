@@ -1,26 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { bookSlotInDB, getBookedSlotsFromDB } from '../../services/firebaseService';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
+import { friendlyDate, isPast, nextSevenDays } from '../../utils/dates';
 import GlassCard from '../../components/ui/GlassCard';
 
 const TIME_SLOTS = ['06:00 AM', '07:00 AM', '08:00 AM', '05:00 PM', '06:00 PM', '07:00 PM', '08:00 PM', '09:00 PM'];
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-const nextSevenDays = () => {
-  const today = new Date();
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() + i);
-    return { day: DAY_NAMES[d.getDay()], date: String(d.getDate()), iso: d.toISOString().slice(0, 10) };
-  });
-};
-
 export default function BookingScreen({ route, navigation }: any) {
-  const { venueId, venueName } = route.params;
+  const { venueId, venueName, venue: externalVenue } = route.params;
   const { user } = useAuth();
   const [dates] = useState(nextSevenDays);
   const [selectedIso, setSelectedIso] = useState(dates[0].iso);
@@ -28,6 +18,7 @@ export default function BookingScreen({ route, navigation }: any) {
   const [loading, setLoading] = useState(false);
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
+  const [error, setError] = useState('');
 
   const refreshBookedSlots = async () => {
     setLoadingSlots(true);
@@ -48,31 +39,37 @@ export default function BookingScreen({ route, navigation }: any) {
       setBookedSlots(slots);
       setSelectedSlot(prev => (prev && slots.includes(prev) ? '' : prev));
       setLoadingSlots(false);
+    }).catch(() => {
+      if (cancelled) return;
+      setBookedSlots([]);
+      setLoadingSlots(false);
+      setError('Could not check which slots are taken. Check your internet connection.');
     });
     return () => { cancelled = true; };
   }, [venueId, selectedIso]);
 
+  const openDirections = () => {
+    const url = externalVenue?.mapsUrl
+      || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venueName)}`;
+    Linking.openURL(url).catch(console.error);
+  };
+
   const handleConfirm = async () => {
     if (!selectedSlot) {
-      Alert.alert('Error', 'Please select a time slot');
+      setError('Please select a time slot.');
       return;
     }
-    if (bookedSlots.includes(selectedSlot)) {
-      Alert.alert('Slot Unavailable', 'This time slot is already booked. Please choose another.');
-      return;
-    }
+    setError('');
     setLoading(true);
     try {
-      const booking = await bookSlotInDB(user?.uid || 'mock-uid', venueId, venueName, selectedIso, selectedSlot);
-      Alert.alert('Success', 'Your booking is confirmed!', [
-        { text: 'View Details', onPress: () => navigation.replace('BookingDetails', { bookingId: booking.id }) },
-        { text: 'OK', onPress: () => navigation.navigate('MainApp', { screen: 'Activity' }) },
-      ]);
+      const booking = await bookSlotInDB(user!.uid, venueId, venueName, selectedIso, selectedSlot, externalVenue);
+      // Alert does nothing on web, so the details screen is the confirmation.
+      navigation.replace('BookingDetails', { bookingId: booking.id });
     } catch (e: any) {
       console.error(e);
-      // Someone else may have just taken this slot — refresh so the grid reflects it.
-      await refreshBookedSlots();
-      Alert.alert('Could Not Book Slot', e.message || 'Something went wrong. Please try again.');
+      // Someone else may have just taken this slot; refresh so the grid reflects it.
+      await refreshBookedSlots().catch(() => {});
+      setError(e.message || 'Could not book this slot. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -91,7 +88,7 @@ export default function BookingScreen({ route, navigation }: any) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         <View style={styles.venueHeaderContainer}>
             <Text style={styles.venueName}>{venueName}</Text>
-            <TouchableOpacity style={styles.directionsButton} onPress={() => Alert.alert('Directions', 'Opening Maps...')}>
+            <TouchableOpacity style={styles.directionsButton} onPress={openDirections}>
                 <Ionicons name="navigate-circle" size={20} color={colors.secondary} />
                 <Text style={styles.directionsText}>Get Directions</Text>
             </TouchableOpacity>
@@ -102,7 +99,7 @@ export default function BookingScreen({ route, navigation }: any) {
           {dates.map((d) => (
             <TouchableOpacity
               key={d.iso}
-              onPress={() => setSelectedIso(d.iso)}
+              onPress={() => { setSelectedIso(d.iso); setSelectedSlot(''); setError(''); }}
               style={[styles.dateCard, selectedIso === d.iso && styles.selectedDateCard]}
             >
               <Text style={[styles.dayText, selectedIso === d.iso && styles.selectedText]}>{d.day}</Text>
@@ -118,14 +115,15 @@ export default function BookingScreen({ route, navigation }: any) {
         <View style={styles.slotsContainer}>
           {TIME_SLOTS.map((slot) => {
             const isBooked = bookedSlots.includes(slot);
+            const unavailable = isBooked || isPast(selectedIso, slot);
             return (
               <TouchableOpacity
                 key={slot}
-                onPress={() => !isBooked && setSelectedSlot(slot)}
-                disabled={isBooked}
-                style={[styles.slotItem, selectedSlot === slot && styles.selectedSlotItem, isBooked && styles.bookedSlotItem]}
+                onPress={() => { setSelectedSlot(slot); setError(''); }}
+                disabled={unavailable}
+                style={[styles.slotItem, selectedSlot === slot && styles.selectedSlotItem, unavailable && styles.bookedSlotItem]}
               >
-                <Text style={[styles.slotText, selectedSlot === slot && styles.selectedText, isBooked && styles.bookedSlotText]}>
+                <Text style={[styles.slotText, selectedSlot === slot && styles.selectedText, unavailable && styles.bookedSlotText]}>
                   {slot}
                 </Text>
                 {isBooked && <Text style={styles.bookedLabel}>Booked</Text>}
@@ -138,15 +136,22 @@ export default function BookingScreen({ route, navigation }: any) {
           <Text style={styles.summaryTitle}>Booking Summary</Text>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Date</Text>
-            <Text style={styles.summaryValue}>{selectedIso}</Text>
+            <Text style={styles.summaryValue}>{friendlyDate(selectedIso)}</Text>
           </View>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Time</Text>
             <Text style={styles.summaryValue}>{selectedSlot || 'Not Selected'}</Text>
           </View>
           
+          {externalVenue && (
+            <Text style={styles.note}>
+              These are standard slots, not the venue's own timings. Your request is saved as Pending;
+              contact the venue to confirm it.
+            </Text>
+          )}
+          {error !== '' && <Text style={styles.error}>{error}</Text>}
           <TouchableOpacity style={styles.confirmButton} onPress={handleConfirm} disabled={loading}>
-            {loading ? <ActivityIndicator color={colors.background} /> : <Text style={styles.confirmText}>Confirm Booking</Text>}
+            {loading ? <ActivityIndicator color={colors.background} /> : <Text style={styles.confirmText}>{externalVenue ? 'Request Slot' : 'Confirm Booking'}</Text>}
           </TouchableOpacity>
         </GlassCard>
       </ScrollView>
@@ -184,6 +189,8 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
   summaryLabel: { color: colors.textMuted },
   summaryValue: { color: colors.text, fontWeight: '600' },
+  note: { color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  error: { color: colors.warning, fontSize: 13, marginTop: 10 },
   confirmButton: { backgroundColor: colors.secondary, padding: 15, borderRadius: 15, alignItems: 'center', marginTop: 20 },
   confirmText: { color: colors.background, fontSize: 18, fontWeight: 'bold' }
 });

@@ -1,18 +1,43 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Alert, Switch } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, TextInput, Linking, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { Alert } from '../../utils/alert';
 import GlassCard from '../../components/ui/GlassCard';
 import { useAuth } from '../../context/AuthContext';
 import { apiChangePassword } from '../../services/backendApi';
 
 export default function PrivacySecurityScreen({ navigation }: any) {
-  const { user } = useAuth();
+  const { user, deleteAccount } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [locationSharing, setLocationSharing] = useState(true);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = () => {
+    if (!deletePassword) {
+      Alert.alert('Password needed', 'Enter your password to delete your account.');
+      return;
+    }
+    Alert.alert('Delete your account?', 'This permanently removes your account, bookings and hosted matches. It cannot be undone.', [
+      { text: 'Keep Account', style: 'cancel' },
+      {
+        text: 'Delete Forever',
+        style: 'destructive',
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await deleteAccount(deletePassword);
+          } catch (e: any) {
+            Alert.alert('Could Not Delete Account', e.message || 'Please try again.');
+            setDeleting(false);
+          }
+        },
+      },
+    ]);
+  };
 
   const handleChangePassword = async () => {
     if (!currentPassword || !newPassword) {
@@ -72,18 +97,37 @@ export default function PrivacySecurityScreen({ navigation }: any) {
 
         <Text style={styles.sectionTitle}>PRIVACY</Text>
         <GlassCard style={styles.card}>
-          <View style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowLabel}>Share Location With Nearby Players</Text>
-              <Text style={styles.rowDesc}>Lets Sportify Hub show you players and venues nearby</Text>
-            </View>
-            <Switch
-              value={locationSharing}
-              onValueChange={setLocationSharing}
-              trackColor={{ false: 'rgba(255,255,255,0.15)', true: colors.primary }}
-              thumbColor="#fff"
-            />
-          </View>
+          <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('PrivacyPolicy')}>
+            <Text style={[styles.rowLabel, { flex: 1 }]}>Privacy Policy</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+          {Platform.OS !== 'web' && (
+            <TouchableOpacity style={[styles.row, { marginTop: 18 }]} onPress={() => Linking.openSettings()}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowLabel}>Location Access</Text>
+                <Text style={styles.rowDesc}>Change it in your phone settings</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </GlassCard>
+
+        <Text style={styles.sectionTitle}>DELETE ACCOUNT</Text>
+        <GlassCard style={styles.card}>
+          <Text style={[styles.rowDesc, { marginBottom: 12 }]}>
+            Permanently removes your account, bookings and the matches you host.
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={deletePassword}
+            onChangeText={setDeletePassword}
+            placeholder="Enter your password"
+            placeholderTextColor={colors.textMuted}
+            secureTextEntry
+          />
+          <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.error }]} onPress={handleDelete} disabled={deleting} activeOpacity={0.85}>
+            <Text style={[styles.saveBtnText, { color: '#fff' }]}>{deleting ? 'Deleting...' : 'Delete Account'}</Text>
+          </TouchableOpacity>
         </GlassCard>
       </ScrollView>
     </SafeAreaView>

@@ -3,6 +3,7 @@ const { FieldValue } = require('firebase-admin/firestore');
 const Venue = require('./Venue');
 const User = require('./User');
 const { docToObject } = require('../utils/serialize');
+const { isUpcoming } = require('../utils/time');
 
 const COLLECTION = 'games';
 const col = () => db.collection(COLLECTION);
@@ -21,7 +22,7 @@ async function findById(id) {
 
 async function findAllPopulated() {
   const snap = await col().get();
-  const games = snap.docs.map(toGame);
+  const games = snap.docs.map(toGame).filter(isUpcoming);
 
   const [hosts, venues] = await Promise.all([
     User.findByIds(games.map((g) => g.hostId)),
@@ -38,17 +39,36 @@ async function findAllPopulated() {
   }));
 }
 
+// Checked inside a transaction so a match can't go over its player limit.
 async function addPlayer(gameId, userId) {
   const ref = col().doc(String(gameId));
-  await ref.update({ players: FieldValue.arrayUnion(String(userId)), updatedAt: new Date() });
+  await db.runTransaction(async (tx) => {
+    const game = toGame(await tx.get(ref));
+    const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+    if (!game) fail(404, 'Game not found');
+    if (!isUpcoming(game)) fail(400, 'This match has already started');
+    if (game.players.includes(String(userId))) fail(400, 'Already joined');
+    if (game.players.length >= game.maxPlayers) fail(400, 'Game is full');
+    tx.update(ref, { players: FieldValue.arrayUnion(String(userId)), updatedAt: new Date() });
+  });
   return toGame(await ref.get());
 }
 
+// True only for the first caller, so XP can't be awarded twice for one match.
+async function markCompleted(gameId) {
+  const ref = col().doc(String(gameId));
+  return db.runTransaction(async (tx) => {
+    const game = toGame(await tx.get(ref));
+    if (!game || game.status === 'completed') return false;
+    tx.update(ref, { status: 'completed', updatedAt: new Date() });
+    return true;
+  });
+}
 async function findQuickJoinCandidate({ sport, userId }) {
   const snap = await col().where('sport', '==', sport).get();
   const games = snap.docs.map(toGame);
   return (
-    games.find((g) => g.players.length < g.maxPlayers && !g.players.includes(String(userId))) || null
+    games.find((g) => isUpcoming(g) && g.players.length < g.maxPlayers && !g.players.includes(String(userId))) || null
   );
 }
 
@@ -65,4 +85,4 @@ async function insertMany(items) {
   return snaps.map(toGame);
 }
 
-module.exports = { create, findById, findAllPopulated, addPlayer, findQuickJoinCandidate, insertMany };
+module.exports = { create, findById, findAllPopulated, addPlayer, markCompleted, findQuickJoinCandidate, insertMany };

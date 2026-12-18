@@ -2,20 +2,22 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ActivityIndicator, KeyboardAvoidingView, Platform,
-  Animated, Alert, ScrollView, Image,
+  Animated, ScrollView, Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 
-export default function LoginScreen() {
+export default function LoginScreen({ navigation }: any) {
   const { signIn, signUp } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState('');
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(40)).current;
@@ -39,9 +41,14 @@ export default function LoginScreen() {
 
   const handleSubmit = async () => {
     if (!username.trim() || !password.trim()) {
-      Alert.alert('Missing Info', 'Please enter a username and password.');
+      setError('Please enter a username and password.');
       return;
     }
+    if (mode === 'signup' && password.trim().length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    setError('');
     setLoading(true);
     try {
       if (mode === 'signup') {
@@ -50,7 +57,7 @@ export default function LoginScreen() {
         await signIn(username.trim(), password.trim());
       }
     } catch (e: any) {
-      Alert.alert(mode === 'signup' ? 'Could Not Sign Up' : 'Could Not Log In', e.message || 'Please try again.');
+      setError(e instanceof TypeError ? 'Could not connect. Check your internet and try again.' : e.message || 'Please try again.');
     } finally {
       setLoading(false);
     }
@@ -58,6 +65,7 @@ export default function LoginScreen() {
 
   const toggleMode = () => {
     setMode(mode === 'login' ? 'signup' : 'login');
+    setError('');
   };
 
   return (
@@ -130,10 +138,16 @@ export default function LoginScreen() {
                 placeholderTextColor={colors.textMuted}
                 value={password}
                 onChangeText={setPassword}
-                secureTextEntry
+                secureTextEntry={!showPassword}
                 autoCapitalize="none"
+                onSubmitEditing={handleSubmit}
               />
+              <TouchableOpacity onPress={() => setShowPassword(v => !v)} hitSlop={10} accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
+                <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.textMuted} />
+              </TouchableOpacity>
             </View>
+
+            {error !== '' && <Text style={styles.error}>{error}</Text>}
 
             <TouchableOpacity style={styles.mainBtn} onPress={handleSubmit} disabled={loading} activeOpacity={0.85}>
               <LinearGradient
@@ -153,16 +167,10 @@ export default function LoginScreen() {
                 {mode === 'signup' ? 'Already have an account? Log In' : "Don't have an account? Sign Up"}
               </Text>
             </TouchableOpacity>
+            <TouchableOpacity onPress={() => navigation.navigate('PrivacyPolicy')} style={styles.toggleRow}>
+              <Text style={styles.toggleText}>Privacy Policy</Text>
+            </TouchableOpacity>
 
-            {/* Stats strip */}
-            <View style={styles.statsStrip}>
-              {[['12K+', 'Players'], ['350+', 'Venues'], ['5K+', 'Games']].map(([val, label]) => (
-                <View key={label} style={styles.statItem}>
-                  <Text style={styles.statVal}>{val}</Text>
-                  <Text style={styles.statLabel}>{label}</Text>
-                </View>
-              ))}
-            </View>
           </View>
         </Animated.View>
       </ScrollView>
@@ -171,6 +179,7 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
+  error: { color: colors.warning, fontSize: 13, marginBottom: 10, textAlign: 'center' },
   scroll: { flexGrow: 1, justifyContent: 'center', padding: 22, paddingBottom: 40 },
   blob1: { position: 'absolute', top: -80, right: -80, width: 300, height: 300, borderRadius: 150, backgroundColor: 'rgba(93,184,64,0.08)' },
   blob2: { position: 'absolute', bottom: 60, left: -100, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(109,194,64,0.06)' },

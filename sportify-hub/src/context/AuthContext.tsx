@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiSignup, apiLogin, setAuthToken } from '../services/backendApi';
+import { apiSignup, apiLogin, apiUpdateProfile, apiDeleteAccount, setAuthToken, setSessionExpiredHandler } from '../services/backendApi';
 
 export interface UserProfile {
   uid: string;
@@ -28,7 +28,8 @@ interface AuthContextType {
   signUp: (username: string, password: string, name?: string) => Promise<void>;
   signIn: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  updateProfile: (data: { name: string; avatar?: string }) => Promise<void>;
+  deleteAccount: (password: string) => Promise<void>;
 }
 
 const STORAGE_KEY = 'sportify_auth';
@@ -37,7 +38,7 @@ const toProfile = (data: any): UserProfile => ({
   uid: data._id || data.uid || 'unknown',
   name: data.name || 'Player',
   username: data.username || '',
-  avatar: data.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400',
+  avatar: data.avatar || undefined,
   level: data.level ?? 1,
   xp: data.xp ?? 0,
   nextLevelXp: (data.level ?? 1) * 1000,
@@ -55,6 +56,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setSessionExpiredHandler(() => { logout(); });
     AsyncStorage.getItem(STORAGE_KEY)
       .then(raw => {
         if (raw) {
@@ -98,20 +100,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     await AsyncStorage.removeItem(STORAGE_KEY);
   };
 
-  const updateProfile = async (patch: Partial<UserProfile>) => {
-    setUserProfile(prev => {
-      if (!prev) return prev;
-      const next = { ...prev, ...patch };
-      AsyncStorage.getItem(STORAGE_KEY).then(raw => {
-        const token = raw ? JSON.parse(raw).token : null;
-        persist(token, next);
-      });
-      return next;
-    });
+  const updateProfile = async (data: { name: string; avatar?: string }) => {
+    const saved = toProfile(await apiUpdateProfile(data));
+    setUserProfile(saved);
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    await persist(raw ? JSON.parse(raw).token : null, saved);
   };
 
+  const deleteAccount = async (password: string) => {
+    await apiDeleteAccount(password);
+    await logout();
+  };
   return (
-    <AuthContext.Provider value={{ user, userProfile, loading, signUp, signIn, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, userProfile, loading, signUp, signIn, logout, updateProfile, deleteAccount }}>
       {children}
     </AuthContext.Provider>
   );

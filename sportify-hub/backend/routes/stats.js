@@ -22,11 +22,7 @@ router.get('/', async (req, res) => {
       matchesPlayed,
       winRate,
       xpEarned,
-      history: [
-        { date: '2026-06-10', sport: 'Football', result: 'Win', xpChange: '+50' },
-        { date: '2026-06-05', sport: 'Basketball', result: 'Loss', xpChange: '+20' },
-        { date: '2026-06-01', sport: 'Football', result: 'Win', xpChange: '+50' },
-      ],
+      history: [],
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getBookingDetailsFromDB } from '../../services/firebaseService';
+import { cancelBookingInDB, getBookingDetailsFromDB } from '../../services/firebaseService';
 import { colors } from '../../theme/colors';
+import { Alert } from '../../utils/alert';
+import { friendlyDate, isPast } from '../../utils/dates';
 import GlassCard from '../../components/ui/GlassCard';
 
 const STATUS_CONFIG: Record<string, { color: string; icon: keyof typeof Ionicons.glyphMap }> = {
@@ -17,6 +19,7 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
   const [booking, setBooking] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -53,6 +56,25 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
 
   const { color, icon } = STATUS_CONFIG[booking.status] || STATUS_CONFIG.Pending;
   const venue = booking.venue;
+  const canCancel = booking.status !== 'Cancelled' && !isPast(booking.date, booking.timeSlot);
+
+  const cancelBooking = async () => {
+    setCancelling(true);
+    try {
+      await cancelBookingInDB(booking.id);
+      setBooking({ ...booking, status: 'Cancelled' });
+    } catch (e: any) {
+      Alert.alert('Could Not Cancel', e.message || 'Please try again.');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const confirmCancel = () =>
+    Alert.alert('Cancel this booking?', 'The slot will be released for other players.', [
+      { text: 'Keep Booking', style: 'cancel' },
+      { text: 'Cancel Booking', style: 'destructive', onPress: cancelBooking },
+    ]);
 
   return (
     <View style={styles.container}>
@@ -78,6 +100,10 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
             </Text>
           )}
 
+          {venue?.mapsUrl && booking.status === 'Pending' && (
+            <Text style={styles.pendingNote}>Request saved. Contact the venue to confirm this slot before you go.</Text>
+          )}
+
           <View style={styles.divider} />
 
           <GlassCard style={styles.detailsCard}>
@@ -86,7 +112,7 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
                 <Ionicons name="calendar-outline" size={18} color={colors.secondary} />
                 <Text style={styles.detailLabel}>Date</Text>
               </View>
-              <Text style={styles.detailValue}>{booking.date}</Text>
+              <Text style={styles.detailValue}>{friendlyDate(booking.date)}</Text>
             </View>
             <View style={styles.detailRow}>
               <View style={styles.detailLabelRow}>
@@ -121,11 +147,22 @@ export default function BookingDetailsScreen({ route, navigation }: any) {
 
           <TouchableOpacity
             style={styles.directionsButton}
-            onPress={() => Alert.alert('Directions', 'Opening Maps...')}
+            onPress={() => Linking.openURL(
+              venue?.mapsUrl
+                || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([venue?.name, venue?.location].filter(Boolean).join(', '))}`
+            ).catch(console.error)}
           >
             <Ionicons name="navigate-circle" size={20} color={colors.secondary} />
             <Text style={styles.directionsText}>Get Directions</Text>
           </TouchableOpacity>
+
+          {canCancel && (
+            <TouchableOpacity style={styles.cancelButton} onPress={confirmCancel} disabled={cancelling}>
+              {cancelling
+                ? <ActivityIndicator color={colors.error} />
+                : <Text style={styles.cancelText}>Cancel Booking</Text>}
+            </TouchableOpacity>
+          )}
 
           <View style={styles.spacer} />
         </View>
@@ -147,6 +184,7 @@ const styles = StyleSheet.create({
   bookingId: { fontSize: 12, color: colors.textMuted, fontWeight: '700', marginBottom: 4 },
   venueName: { fontSize: 26, fontWeight: 'bold', color: colors.text, marginBottom: 6 },
   location: { fontSize: 16, color: colors.textMuted, marginBottom: 10 },
+  pendingNote: { color: colors.warning, fontSize: 13 },
   divider: { height: 1, backgroundColor: colors.surfaceLight, marginVertical: 16 },
   detailsCard: { marginBottom: 20 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10 },
@@ -159,5 +197,7 @@ const styles = StyleSheet.create({
   sportText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   directionsButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(0, 212, 255, 0.1)', paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(0, 212, 255, 0.3)' },
   directionsText: { color: colors.secondary, fontSize: 15, fontWeight: 'bold' },
+  cancelButton: { alignItems: 'center', paddingVertical: 14, marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(239,68,68,0.4)' },
+  cancelText: { color: colors.error, fontSize: 15, fontWeight: 'bold' },
   spacer: { height: 60 },
 });

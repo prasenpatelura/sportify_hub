@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
+import { Alert } from '../../utils/alert';
 import GlassCard from '../../components/ui/GlassCard';
+import { friendlyDate } from '../../utils/dates';
 import { useAuth } from '../../context/AuthContext';
 import { joinGameInDB, getPlayersByIdsFromDB } from '../../services/firebaseService';
 
@@ -29,7 +31,7 @@ export default function GameDetailsScreen({ route, navigation }: any) {
   const [loadingRoster, setLoadingRoster] = useState(true);
   const [joining, setJoining] = useState(false);
 
-  const uid = user?.uid || 'mock-uid';
+  const uid = user?.uid || '';
   const players: string[] = game.players || [];
   const joined = players.includes(uid);
   const full = players.length >= game.maxPlayers;
@@ -44,7 +46,7 @@ export default function GameDetailsScreen({ route, navigation }: any) {
     })();
   }, []);
 
-  const hostName = game.hostName || (hostId && roster[hostId]?.name) || 'Sportify Host';
+  const hostName = game.hostName || (hostId && roster[hostId]?.name) || 'Player';
 
   const handleJoin = async () => {
     if (joined) {
@@ -101,7 +103,7 @@ export default function GameDetailsScreen({ route, navigation }: any) {
           <View style={styles.details}>
             <View style={styles.detailItem}>
               <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
-              <Text style={styles.detailText}>{game.date}</Text>
+              <Text style={styles.detailText}>{friendlyDate(game.date)}</Text>
             </View>
             <View style={styles.detailItem}>
               <Ionicons name="time-outline" size={14} color={colors.textMuted} />
@@ -109,7 +111,7 @@ export default function GameDetailsScreen({ route, navigation }: any) {
             </View>
             <View style={styles.detailItem}>
               <Ionicons name="location-outline" size={14} color={colors.textMuted} />
-              <Text style={styles.detailText}>{game.location || 'Elite Turf'}</Text>
+              <Text style={styles.detailText}>{game.location}</Text>
             </View>
             {typeof game.distanceKm === 'number' && (
               <View style={styles.detailItem}>

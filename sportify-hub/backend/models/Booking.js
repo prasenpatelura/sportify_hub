@@ -18,21 +18,25 @@ async function findByVenueAndDate(venueId, date) {
   return bookings.filter((b) => b.date === date && b.status !== 'Cancelled');
 }
 
+// The check and the write share a transaction so two people can't book one slot.
 async function create(data) {
   const { venueId, date, timeSlot } = data;
-  if (venueId && date && timeSlot) {
-    const existing = await findByVenueAndDate(venueId, date);
-    if (existing.some((b) => b.timeSlot === timeSlot)) {
+  const ref = col().doc();
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(col().where('venueId', '==', String(venueId)));
+    const taken = snap.docs
+      .map(toBooking)
+      .some((b) => b.date === date && b.timeSlot === timeSlot && b.status !== 'Cancelled');
+    if (taken) {
       const err = new Error('This time slot was just booked by someone else. Please pick another.');
       err.status = 409;
       throw err;
     }
-  }
-  const now = new Date();
-  const ref = await col().add({ status: 'Confirmed', ...data, createdAt: now, updatedAt: now });
+    const now = new Date();
+    tx.set(ref, { ...data, createdAt: now, updatedAt: now });
+  });
   return toBooking(await ref.get());
 }
-
 async function findByUserId(userId) {
   const snap = await col().where('userId', '==', String(userId)).get();
   const bookings = snap.docs.map(toBooking);
@@ -51,12 +55,8 @@ async function findById(id) {
   return { ...booking, venueId: venue || booking.venueId };
 }
 
-async function deleteById(id) {
-  const ref = col().doc(String(id));
-  const snap = await ref.get();
-  if (!snap.exists) return null;
-  await ref.delete();
-  return toBooking(snap);
+async function cancelById(id) {
+  await col().doc(String(id)).update({ status: 'Cancelled', updatedAt: new Date() });
 }
 
-module.exports = { create, findByUserId, findById, findByVenueAndDate, deleteById };
+module.exports = { create, findByUserId, findById, findByVenueAndDate, cancelById };

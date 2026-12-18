@@ -3,22 +3,48 @@ const router = express.Router();
 const Game = require('../models/Game');
 const User = require('../models/User');
 const Venue = require('../models/Venue');
+const { requireAuth } = require('../middleware/auth');
+const { isIsoDate, isTime, isUpcoming } = require('../utils/time');
+
+const SPORTS = ['Football', 'Cricket', 'Badminton', 'Basketball', 'Tennis'];
+const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 
 // Create game
-router.post('/', async (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   try {
-    const game = await Game.create({ ...req.body, players: [req.body.hostId] });
+    const { sport, skillLevel, venueId, date, time } = req.body || {};
+    const maxPlayers = Number(req.body?.maxPlayers);
+    if (!SPORTS.includes(sport) || !LEVELS.includes(skillLevel)) {
+      return res.status(400).json({ message: 'Please choose a sport and level.' });
+    }
+    if (!isIsoDate(date) || !isTime(time) || !isUpcoming({ date, time })) {
+      return res.status(400).json({ message: 'Please choose a time in the future.' });
+    }
+    if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 30) {
+      return res.status(400).json({ message: 'Players must be between 2 and 30.' });
+    }
+    if (typeof venueId !== 'string' || !(await Venue.findById(venueId))) {
+      return res.status(400).json({ message: 'Please choose a venue.' });
+    }
+
+    const game = await Game.create({
+      sport, skillLevel, venueId, date, time, maxPlayers,
+      hostId: req.user._id, players: [req.user._id], status: 'open',
+    });
     res.status(201).json(game);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(500).json({ message: error.message });
   }
 });
-
 // Gamification: Complete game and award XP
-router.post('/complete/:id', async (req, res) => {
+router.post('/complete/:id', requireAuth, async (req, res) => {
   try {
     const game = await Game.findById(req.params.id);
     if (!game) return res.status(404).json({ message: 'Game not found' });
+
+    if (game.hostId !== req.user._id) return res.status(403).json({ message: 'Only the host can complete a match' });
+    if (isUpcoming(game)) return res.status(400).json({ message: 'This match has not started yet' });
+    if (!(await Game.markCompleted(game._id))) return res.status(400).json({ message: 'Match already completed' });
 
     // Award 50 XP and increment matchesPlayed for everyone
     await User.incrementXpAndMatches(game.players, { xp: 50, matchesPlayed: 1 });
@@ -64,30 +90,18 @@ router.get('/', async (req, res) => {
 });
 
 // Join game
-router.post('/:id/join', async (req, res) => {
+router.post('/:id/join', requireAuth, async (req, res) => {
   try {
-    const game = await Game.findById(req.params.id);
-    if (!game) return res.status(404).json({ message: 'Game not found' });
-
-    if (game.players.includes(req.body.userId)) {
-      return res.status(400).json({ message: 'Already joined' });
-    }
-
-    if (game.players.length >= game.maxPlayers) {
-      return res.status(400).json({ message: 'Game is full' });
-    }
-
-    const updated = await Game.addPlayer(game._id, req.body.userId);
-    res.json(updated);
+    res.json(await Game.addPlayer(req.params.id, req.user._id));
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error.status || 500).json({ message: error.message });
   }
 });
-
 // Quick Play - Find and join a game instantly
-router.post('/quick-join', async (req, res) => {
+router.post('/quick-join', requireAuth, async (req, res) => {
   try {
-    const { userId, sport } = req.body;
+    const { sport } = req.body || {};
+    const userId = req.user._id;
 
     const game = await Game.findQuickJoinCandidate({ sport: sport || 'Football', userId });
 
@@ -103,12 +117,12 @@ router.post('/quick-join', async (req, res) => {
       gameId: game._id
     });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    res.status(err.status || 500).json({ message: err.message });
   }
 });
 
 // Smart Team Balancer
-router.post('/team-balance/:id', async (req, res) => {
+router.post('/team-balance/:id', requireAuth, async (req, res) => {
   try {
     const game = await Game.findById(req.params.id);
     if (!game) return res.status(404).json({ message: 'Game not found' });

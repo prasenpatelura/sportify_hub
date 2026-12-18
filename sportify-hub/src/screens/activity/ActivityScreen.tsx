@@ -9,6 +9,8 @@ import { getUserBookingsFromDB } from '../../services/firebaseService';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
 import GlassCard from '../../components/ui/GlassCard';
+import ErrorState from '../../components/ui/ErrorState';
+import { friendlyDate } from '../../utils/dates';
 
 const STATUS_CONFIG: Record<string, { color: string; icon: keyof typeof Ionicons.glyphMap }> = {
   Confirmed: { color: '#10b981', icon: 'checkmark-circle' },
@@ -20,23 +22,27 @@ export default function ActivityScreen({ navigation }: any) {
   const { user } = useAuth();
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const fetchBookings = async () => {
-    setLoading(true);
+    if (!user) return;
+    setFailed(false);
     try {
-      const uid = user?.uid || 'mock-uid';
-      const data = await getUserBookingsFromDB(uid);
+      const data = await getUserBookingsFromDB(user.uid);
       setBookings(data);
     } catch (e) {
       console.error(e);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
+  // Reload on every visit so new and cancelled bookings show up.
   useEffect(() => {
     fetchBookings();
-  }, [user]);
+    return navigation.addListener('focus', fetchBookings);
+  }, [user, navigation]);
 
   const renderBooking = ({ item }: { item: any }) => {
     const { color, icon } = STATUS_CONFIG[item.status] || STATUS_CONFIG.Pending;
@@ -59,7 +65,7 @@ export default function ActivityScreen({ navigation }: any) {
         <View style={styles.details}>
           <View style={styles.detailItem}>
             <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
-            <Text style={styles.detailText}>{item.date}</Text>
+            <Text style={styles.detailText}>{friendlyDate(item.date)}</Text>
           </View>
           <View style={styles.detailItem}>
             <Ionicons name="time-outline" size={14} color={colors.textMuted} />
@@ -85,7 +91,7 @@ export default function ActivityScreen({ navigation }: any) {
         )}
 
         {/* Price */}
-        {item.venue?.price && (
+        {item.venue?.price != null && (
           <View style={styles.priceRow}>
             <Text style={styles.priceLabel}>Slot Price</Text>
             <Text style={styles.priceValue}>₹{item.venue.price}</Text>
@@ -104,7 +110,7 @@ export default function ActivityScreen({ navigation }: any) {
           <Text style={styles.title}>My Activity</Text>
           <Text style={styles.subtitle}>{bookings.length} booking{bookings.length !== 1 ? 's' : ''}</Text>
         </View>
-        <TouchableOpacity style={styles.refreshBtn} onPress={fetchBookings}>
+        <TouchableOpacity style={styles.refreshBtn} onPress={() => { setLoading(true); fetchBookings(); }} accessibilityLabel="Refresh bookings">
           <Ionicons name="refresh-outline" size={20} color={colors.secondary} />
         </TouchableOpacity>
       </View>
@@ -127,6 +133,8 @@ export default function ActivityScreen({ navigation }: any) {
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.secondary} />
         </View>
+      ) : failed ? (
+        <ErrorState message="Could not load your bookings. Check your internet connection." onRetry={() => { setLoading(true); fetchBookings(); }} />
       ) : (
         <FlatList
           data={bookings}

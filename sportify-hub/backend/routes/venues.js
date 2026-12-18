@@ -44,8 +44,11 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// Create venue (Admin)
+// Create venue: admin only, and disabled unless ADMIN_KEY is set on the server
 router.post('/', async (req, res) => {
+  if (!process.env.ADMIN_KEY || req.headers['x-admin-key'] !== process.env.ADMIN_KEY) {
+    return res.status(403).json({ message: 'Not allowed' });
+  }
   try {
     const venue = await Venue.create(req.body);
     res.status(201).json(venue);

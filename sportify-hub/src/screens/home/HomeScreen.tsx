@@ -10,6 +10,8 @@ import { getVenuesFromDB, subscribeToGames } from '../../services/firebaseServic
 import { colors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
 import GlassCard from '../../components/ui/GlassCard';
+import ErrorState from '../../components/ui/ErrorState';
+import { friendlyDate } from '../../utils/dates';
 
 const { width } = Dimensions.get('window');
 
@@ -31,12 +33,26 @@ export default function HomeScreen({ navigation }: any) {
   const [venues, setVenues] = useState<any[]>([]);
   const [games, setGames] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const headerFade = useRef(new Animated.Value(0)).current;
   const cardSlide = useRef(new Animated.Value(30)).current;
   const progressWidth = useRef(new Animated.Value(0)).current;
 
   const xpPercent = userProfile ? userProfile.xp / userProfile.nextLevelXp : 0;
+
+  const fetchVenues = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      setVenues(await getVenuesFromDB());
+    } catch (e) {
+      console.error(e);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     Animated.parallel([
@@ -46,16 +62,6 @@ export default function HomeScreen({ navigation }: any) {
 
     Animated.timing(progressWidth, { toValue: xpPercent, duration: 1200, useNativeDriver: false }).start();
 
-    const fetchVenues = async () => {
-      try {
-        const v = await getVenuesFromDB();
-        setVenues(v);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchVenues();
 
     const unsubscribe = subscribeToGames(setGames);
@@ -68,12 +74,14 @@ export default function HomeScreen({ navigation }: any) {
       onPress={() => navigation.navigate('VenueDetails', { venueId: item.id })}
       activeOpacity={0.88}
     >
-      <Image source={{ uri: item.image + '?w=600' }} style={styles.venueImg} />
+      <Image source={{ uri: item.image.split('?')[0] + '?w=600' }} style={styles.venueImg} />
       <LinearGradient colors={['transparent', 'rgba(2,6,23,0.95)']} style={styles.venueGrad} />
-      <View style={styles.venueRatingBadge}>
-        <Ionicons name="star" size={11} color="#fbbf24" />
-        <Text style={styles.venueRatingText}>{item.rating}</Text>
-      </View>
+      {item.rating != null && (
+        <View style={styles.venueRatingBadge}>
+          <Ionicons name="star" size={11} color="#fbbf24" />
+          <Text style={styles.venueRatingText}>{item.rating}</Text>
+        </View>
+      )}
       <View style={styles.venueContent}>
         <Text style={styles.venueName}>{item.name}</Text>
         <View style={styles.venueRow}>
@@ -107,10 +115,6 @@ export default function HomeScreen({ navigation }: any) {
             <View style={styles.streakBadge}>
               <Text style={styles.streakText}>🔥 {userProfile?.streak ?? 0}</Text>
             </View>
-            <TouchableOpacity style={styles.notifBtn}>
-              <Ionicons name="notifications-outline" size={22} color={colors.text} />
-              <View style={styles.notifDot} />
-            </TouchableOpacity>
           </View>
         </Animated.View>
 
@@ -160,6 +164,8 @@ export default function HomeScreen({ navigation }: any) {
         {/* ── Venues ──────────────────────────────────────────── */}
         {loading ? (
           <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
+        ) : failed ? (
+          <ErrorState message="Could not load venues. Check your internet connection." onRetry={fetchVenues} />
         ) : (
           <>
             <View style={styles.sectionHead}>
@@ -179,7 +185,7 @@ export default function HomeScreen({ navigation }: any) {
 
             {/* ── Live Games ──────────────────────────────────── */}
             <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>Live Games</Text>
+              <Text style={styles.sectionTitle}>Upcoming Games</Text>
               <TouchableOpacity onPress={() => navigation.navigate('Play')}>
                 <Text style={styles.seeAll}>Find More →</Text>
               </TouchableOpacity>
@@ -187,7 +193,7 @@ export default function HomeScreen({ navigation }: any) {
 
             <View style={styles.gamesList}>
               {games.length === 0 ? (
-                <Text style={styles.emptyText}>No live games right now.</Text>
+                <Text style={styles.emptyText}>No upcoming games yet. Host one from the Play tab!</Text>
               ) : (
                 games.map(game => (
                   <TouchableOpacity
@@ -213,13 +219,13 @@ export default function HomeScreen({ navigation }: any) {
                     </View>
                     <View style={styles.gameInfo}>
                       <Ionicons name="time-outline" size={14} color={colors.textMuted} />
-                      <Text style={styles.gameInfoText}>{game.time} · Today</Text>
+                      <Text style={styles.gameInfoText}>{game.time}, {friendlyDate(game.date)}</Text>
                       <Ionicons name="location-outline" size={14} color={colors.textMuted} style={{ marginLeft: 12 }} />
-                      <Text style={styles.gameInfoText}>{game.location || 'Elite Turf'}</Text>
+                      <Text style={styles.gameInfoText}>{game.location}</Text>
                     </View>
                     <TouchableOpacity onPress={() => navigation.navigate('GameDetails', { game })} activeOpacity={0.85}>
                       <LinearGradient colors={[colors.primary, colors.secondary]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.joinBtn}>
-                        <Text style={styles.joinBtnText}>Join Match</Text>
+                        <Text style={styles.joinBtnText}>View Match</Text>
                       </LinearGradient>
                     </TouchableOpacity>
                   </GlassCard>

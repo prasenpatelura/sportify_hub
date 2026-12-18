@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  ActivityIndicator, Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { subscribeToGames, getNearbyGamesFromDB, joinGameInDB } from '../../services/firebaseService';
+import { subscribeToGames, refreshGames, getNearbyGamesFromDB, joinGameInDB } from '../../services/firebaseService';
 import { getCurrentCoords } from '../../services/locationService';
 import { useAuth } from '../../context/AuthContext';
 import { colors } from '../../theme/colors';
+import { Alert } from '../../utils/alert';
 import GlassCard from '../../components/ui/GlassCard';
+import ErrorState from '../../components/ui/ErrorState';
+import { friendlyDate } from '../../utils/dates';
 
 const SPORT_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   Football: 'football',
@@ -30,20 +33,26 @@ export default function PlayScreen({ navigation }: any) {
   const { user } = useAuth();
   const [games, setGames] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [joiningId, setJoiningId] = useState<string | null>(null);
   const [distanceById, setDistanceById] = useState<Record<string, number>>({});
 
   useEffect(() => {
     (async () => {
-      const { coords } = await getCurrentCoords();
+      const { coords, usingFallback } = await getCurrentCoords();
+      if (usingFallback) return;
       const nearby = await getNearbyGamesFromDB(coords.latitude, coords.longitude, 20000);
       const map: Record<string, number> = {};
       nearby.forEach((g: any) => { if (typeof g.distanceKm === 'number') map[g.id] = g.distanceKm; });
       setDistanceById(map);
-    })();
+    })().catch(console.error); // distances are optional
 
     const unsubscribe = subscribeToGames(data => {
       setGames(data);
+      setFailed(false);
+      setLoading(false);
+    }, () => {
+      setFailed(true);
       setLoading(false);
     });
     return unsubscribe;
@@ -56,7 +65,7 @@ export default function PlayScreen({ navigation }: any) {
   });
 
   const handleJoin = async (game: any) => {
-    const uid = user?.uid || 'mock-uid';
+    const uid = user?.uid || '';
     if ((game.players || []).includes(uid)) {
       Alert.alert('Already Joined', 'You are already in this match!');
       return;
@@ -77,7 +86,7 @@ export default function PlayScreen({ navigation }: any) {
   };
 
   const renderGame = ({ item }: { item: any }) => {
-    const uid = user?.uid || 'mock-uid';
+    const uid = user?.uid || '';
     const joined = (item.players || []).includes(uid);
     const full = (item.players || []).length >= item.maxPlayers;
     const fillPct = ((item.players || []).length / item.maxPlayers) * 100;
@@ -109,7 +118,7 @@ export default function PlayScreen({ navigation }: any) {
         <View style={styles.details}>
           <View style={styles.detailItem}>
             <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
-            <Text style={styles.detailText}>{item.date}</Text>
+            <Text style={styles.detailText}>{friendlyDate(item.date)}</Text>
           </View>
           <View style={styles.detailItem}>
             <Ionicons name="time-outline" size={14} color={colors.textMuted} />
@@ -117,7 +126,7 @@ export default function PlayScreen({ navigation }: any) {
           </View>
           <View style={styles.detailItem}>
             <Ionicons name="location-outline" size={14} color={colors.textMuted} />
-            <Text style={styles.detailText}>{item.location || 'Elite Turf'}</Text>
+            <Text style={styles.detailText}>{item.location}</Text>
           </View>
           {typeof distanceById[item.id] === 'number' && (
             <View style={styles.detailItem}>
@@ -178,17 +187,18 @@ export default function PlayScreen({ navigation }: any) {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.title}>Games & Matches</Text>
-        <Text style={styles.subtitle}>Live • Updated in real-time</Text>
-        <View style={styles.liveDot}>
-          <View style={styles.pulse} />
-          <Text style={styles.liveText}>LIVE</Text>
-        </View>
+        <Text style={styles.subtitle}>Join a match or host your own</Text>
+        <TouchableOpacity style={styles.hostBtn} onPress={() => navigation.navigate('HostGame')} accessibilityRole="button">
+          <Ionicons name="add" size={16} color="#fff" />
+          <Text style={styles.hostBtnText}>Host</Text>
+        </TouchableOpacity>
       </View>
-
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.secondary} />
         </View>
+      ) : failed && games.length === 0 ? (
+        <ErrorState message="Could not load matches. Check your internet connection." onRetry={() => { setLoading(true); refreshGames(); }} />
       ) : (
         <FlatList
           data={sortedGames}
@@ -199,8 +209,8 @@ export default function PlayScreen({ navigation }: any) {
           ListEmptyComponent={
             <View style={styles.center}>
               <Ionicons name="football-outline" size={52} color={colors.surfaceLight} />
-              <Text style={styles.emptyText}>No games available right now.</Text>
-              <Text style={styles.emptySubtext}>Check back soon!</Text>
+              <Text style={styles.emptyText}>No upcoming matches yet</Text>
+              <Text style={styles.emptySubtext}>Tap Host to start the first one.</Text>
             </View>
           }
         />
@@ -210,6 +220,8 @@ export default function PlayScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  hostBtn: { position: 'absolute', right: 20, top: 16, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20 },
+  hostBtnText: { color: '#fff', fontWeight: '800' },
   container: { flex: 1, backgroundColor: colors.background },
   header: { paddingHorizontal: 20, paddingTop: 12, marginBottom: 18 },
   title: { fontSize: 30, fontWeight: '900', color: colors.text },
